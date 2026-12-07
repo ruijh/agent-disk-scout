@@ -1,0 +1,29 @@
+{
+  "name": "agent-disk-scout",
+  "version": "1.0.1",
+  "description": "Zero-dependency Windows desktop tool (Google Material 3 UI) for scanning AI agent disk usage, traces, and reclaimable cache/temp/outdated files on C: drive.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/server.mjs",
+  "keywords": [
+    "windows",
+    "disk-cleanup",
+    "ai-agents",
+    "codex",
+    "claude",
+    "cursor",
+    "windsurf",
+    "antigravity",
+    "storage-analyzer"
+  ],
+  "scripts": {
+    "start": "node src/server.mjs",
+    "serve": "node src/server.mjs --no-window",
+    "report": "node src/cli-report.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build:installer": "powershell -NoProfile -ExecutionPolicy Bypass -File build/build-installer.ps1"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

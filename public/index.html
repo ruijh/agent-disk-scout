@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Agent Disk Scout · 智能体 C 盘空间管家</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Google App Bar -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <path d="M14 3A11 11 0 0 1 24.4 10.4L19.8 12A6.2 6.2 0 0 0 14 7.8V3Z" fill="#EA4335"/>
+            <path d="M24.4 10.4A11 11 0 0 1 21.8 21.8L18.4 18.4A6.2 6.2 0 0 0 19.8 12L24.4 10.4Z" fill="#4285F4"/>
+            <path d="M21.8 21.8A11 11 0 0 1 6.2 21.8L9.6 18.4A6.2 6.2 0 0 0 18.4 18.4L21.8 21.8Z" fill="#34A853"/>
+            <path d="M6.2 21.8A11 11 0 0 1 14 3V7.8A6.2 6.2 0 0 0 9.6 18.4L6.2 21.8Z" fill="#FBBC04"/>
+            <circle cx="14" cy="14" r="3.2" fill="#1A73E8"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">Agent Disk Scout</span>
+          <span class="brand-sub">智能体 C 盘空间管家</span>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <div class="keyword-box" title="可选：输入额外智能体关键词，用逗号分隔，例如 dify, cherry">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input id="customKeywords" type="text" placeholder="自定义关键词（可选，如 dify, cherry）" />
+        </div>
+
+        <button id="btnScan" class="btn btn-primary">
+          <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+          <span id="btnScanText">扫描 C 盘</span>
+        </button>
+
+        <div class="export-dropdown">
+          <button id="btnExportMenu" class="btn btn-tonal" disabled>
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+            <span>导出可清理报告</span>
+          </button>
+          <div id="exportMenu" class="dropdown-menu hidden">
+            <div class="dropdown-header">选择导出格式（保存到桌面或报告目录）</div>
+            <label class="dropdown-toggle">
+              <input id="chkSaveDesktop" type="checkbox" checked />
+              <span>同时保存到桌面</span>
+            </label>
+            <button class="dropdown-item" data-export="html">
+              <span class="dot" style="background:#4285F4"></span>
+              <div><strong>HTML 可视化报告</strong><small>谷歌风格独立网页，适合浏览与打印</small></div>
+            </button>
+            <button class="dropdown-item" data-export="md">
+              <span class="dot" style="background:#34A853"></span>
+              <div><strong>Markdown 清单报告</strong><small>结构化表格，方便归档与分享</small></div>
+            </button>
+            <button class="dropdown-item" data-export="json">
+              <span class="dot" style="background:#FBBC04"></span>
+              <div><strong>JSON 完整数据</strong><small>包含全量扫描指标与路径明细</small></div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Live Scan Progress Strip -->
+    <div id="progressBanner" class="progress-banner hidden">
+      <div class="progress-info">
+        <span class="spinner"></span>
+        <span id="progressStage">正在初始化扫描...</span>
+        <span id="progressLiveMeta" class="progress-meta"></span>
+      </div>
+      <div class="progress-track">
+        <div id="progressBar" class="progress-fill" style="width: 4%"></div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <!-- Left Material 3 Navigation Rail -->
+      <aside class="nav-rail">
+        <nav class="nav-list">
+          <button class="nav-item active" data-view="overview">
+            <svg class="icon-md" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+            <span>存储概览</span>
+          </button>
+          <button class="nav-item" data-view="cleanup">
+            <svg class="icon-md" viewBox="0 0 24 24" fill="currentColor"><path d="M19.36 2.72L20.78 4.14l-1.42 1.42-1.42-1.42 1.42-1.42zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+            <span>可清理报告</span>
+            <span id="badgeCleanable" class="nav-badge hidden">0</span>
+          </button>
+          <button class="nav-item" data-view="agents">
+            <svg class="icon-md" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A2.5 2.5 0 0 0 5 15.5 2.5 2.5 0 0 0 7.5 18a2.5 2.5 0 0 0 2.5-2.5A2.5 2.5 0 0 0 7.5 13m9 0a2.5 2.5 0 0 0-2.5 2.5 2.5 2.5 0 0 0 2.5 2.5 2.5 2.5 0 0 0 2.5-2.5 2.5 2.5 0 0 0-2.5-2.5z"/></svg>
+            <span>按智能体查看</span>
+            <span id="badgeAgents" class="nav-badge hidden">0</span>
+          </button>
+          <button class="nav-item" data-view="traces">
+            <svg class="icon-md" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+            <span>全部痕迹明细</span>
+            <span id="badgeTraces" class="nav-badge hidden">0</span>
+          </button>
+        </nav>
+
+        <!-- Sidebar C: Drive Mini Meter -->
+        <div class="sidebar-drive-card">
+          <div class="sidebar-drive-title">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="#1A73E8"><path d="M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z"/></svg>
+            <span>本地磁盘 (C:)</span>
+          </div>
+          <div class="mini-bar-track">
+            <div id="miniDriveFill" class="mini-bar-fill" style="width: 0%"></div>
+          </div>
+          <div id="miniDriveText" class="sidebar-drive-meta">正在读取磁盘信息...</div>
+        </div>
+      </aside>
+
+      <!-- Main Content Canvas -->
+      <main class="main-content">
+        <!-- Empty / Welcome State -->
+        <section id="welcomeState" class="welcome-card">
+          <div class="welcome-graphic">
+            <div class="google-dots">
+              <span style="background:#4285F4"></span>
+              <span style="background:#EA4335"></span>
+              <span style="background:#FBBC04"></span>
+              <span style="background:#34A853"></span>
+            </div>
+          </div>
+          <h1>扫描 C 盘中的 AI 智能体痕迹与可清理空间</h1>
+          <p>勾选你想要排查的 AI 智能体，一键扫描它们在 C 盘留下的程序目录、MSIX 运行时、缓存、临时日志与膨胀数据库，生成清晰的可清理分析报告。</p>
+
+          <!-- Home Page Agent Selector -->
+          <div class="home-selector">
+            <div class="home-selector-head">
+              <div class="home-selector-title">
+                <strong>选择要扫描的智能体</strong>
+                <span id="homeSelectedCount" class="home-count-pill">已选 0 / 0</span>
+              </div>
+              <div class="home-selector-actions">
+                <button id="btnHomeSelectAll" type="button" class="btn-link">全选</button>
+                <button id="btnHomeInvert" type="button" class="btn-link">反选</button>
+                <button id="btnHomeClear" type="button" class="btn-link">清空</button>
+              </div>
+            </div>
+            <div id="homeAgentCheckGrid" class="agent-check-grid"></div>
+          </div>
+
+          <div class="welcome-actions">
+            <button id="btnWelcomeScan" class="btn btn-primary btn-lg">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              <span id="btnWelcomeScanText">立即开始扫描所选智能体</span>
+            </button>
+          </div>
+          <div class="welcome-features">
+            <div class="wf-item"><span class="wf-dot" style="background:#34A853"></span>自动区分安全缓存、临时日志、过时残留与膨胀数据库</div>
+            <div class="wf-item"><span class="wf-dot" style="background:#4285F4"></span>默认移至 Windows 回收站，受系统关键目录防误删保护</div>
+            <div class="wf-item"><span class="wf-dot" style="background:#FBBC04"></span>支持导出 HTML / Markdown / JSON 可清理报告</div>
+          </div>
+        </section>
+
+        <!-- VIEW 1: Overview Dashboard -->
+        <section id="view-overview" class="view hidden">
+          <div class="section-header">
+            <div>
+              <h2>存储空间概览</h2>
+              <p id="scanMetaLine" class="muted">等待扫描...</p>
+            </div>
+            <button id="btnJumpCleanup" class="btn btn-tonal">查看可清理报告 →</button>
+          </div>
+
+          <!-- Compact Agent Selector Strip on Overview -->
+          <div class="card overview-selector-card">
+            <div class="overview-selector-top">
+              <div class="home-selector-title">
+                <strong>扫描智能体范围</strong>
+                <span id="overviewSelectedCount" class="home-count-pill">已选 0 / 0</span>
+              </div>
+              <div class="home-selector-actions">
+                <button id="btnOvSelectAll" type="button" class="btn-link">全选</button>
+                <button id="btnOvInvert" type="button" class="btn-link">反选</button>
+                <button id="btnOvClear" type="button" class="btn-link">清空</button>
+                <button id="btnOvRescan" type="button" class="btn btn-tonal btn-sm">按所选重新扫描</button>
+              </div>
+            </div>
+            <div id="overviewAgentChips" class="agent-check-pills"></div>
+          </div>
+
+          <!-- 4 KPI Cards -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">智能体 C 盘总占用</span>
+                <span class="kpi-pill pill-blue">总计</span>
+              </div>
+              <div id="kpiTotalAgent" class="kpi-value">0 B</div>
+              <div id="kpiTotalSub" class="kpi-sub">占 C 盘总容量 0%</div>
+            </div>
+            <div class="kpi-card kpi-highlight">
+              <div class="kpi-top">
+                <span class="kpi-label">建议可清理空间</span>
+                <span class="kpi-pill pill-green">可释放</span>
+              </div>
+              <div id="kpiReclaimable" class="kpi-value text-green">0 B</div>
+              <div id="kpiReclaimableSub" class="kpi-sub">含安全缓存、临时与过时文件</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">检测到智能体 / 痕迹</span>
+                <span class="kpi-pill pill-yellow">覆盖</span>
+              </div>
+              <div id="kpiCounts" class="kpi-value">0 / 0</div>
+              <div id="kpiCountsSub" class="kpi-sub">类智能体 / 处目录与文件</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">C 盘剩余可用空间</span>
+                <span class="kpi-pill pill-red">磁盘</span>
+              </div>
+              <div id="kpiDriveFree" class="kpi-value">0 GB</div>
+              <div id="kpiDriveSub" class="kpi-sub">总容量 0 GB</div>
+            </div>
+          </div>
+
+          <!-- Google One Style Segmented Storage Bar -->
+          <div class="card">
+            <div class="card-header">
+              <h3>C 盘空间构成可视化</h3>
+              <span id="storageBarSummary" class="muted"></span>
+            </div>
+            <div class="segmented-bar" id="driveSegmentedBar"></div>
+            <div class="legend-row">
+              <span class="legend-item"><i style="background:#DADCE0"></i>系统与其他文件</span>
+              <span class="legend-item"><i style="background:#4285F4"></i>智能体核心与工作区</span>
+              <span class="legend-item"><i style="background:#34A853"></i>建议可清理（缓存/临时/过时）</span>
+              <span class="legend-item"><i style="background:#EA4335"></i>膨胀数据库（需压缩）</span>
+              <span class="legend-item"><i style="background:#F1F3F4;border:1px solid #DADCE0"></i>剩余可用空间</span>
+            </div>
+          </div>
+
+          <!-- Two-Column Charts Row -->
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <h3>各智能体空间占比</h3>
+                <span class="muted">点击图例可筛选</span>
+              </div>
+              <div class="donut-layout">
+                <div id="agentDonut" class="donut-wrap"></div>
+                <div id="agentLegend" class="donut-legend"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>可清理项分类统计</h3>
+                <span class="muted">点击分类直达清理报告</span>
+              </div>
+              <div id="categoryBars" class="category-bars"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: Cleanup Report -->
+        <section id="view-cleanup" class="view hidden">
+          <div class="section-header">
+            <div>
+              <h2>可清理目录与文件报告</h2>
+              <p class="muted">系统已自动识别过时版本、运行缓存、临时日志与膨胀数据库，勾选后可安全移至回收站。</p>
+            </div>
+          </div>
+
+          <!-- Filter Chips & Action Bar -->
+          <div class="card toolbar-card">
+            <div class="chip-row" id="categoryFilterChips">
+              <button class="chip active" data-cat="all">全部类别</button>
+              <button class="chip" data-cat="cache"><span class="dot" style="background:#34A853"></span>缓存文件</button>
+              <button class="chip" data-cat="temp"><span class="dot" style="background:#4285F4"></span>临时/日志</button>
+              <button class="chip" data-cat="outdated"><span class="dot" style="background:#FBBC04"></span>过时/冗余</button>
+              <button class="chip" data-cat="bloat_db"><span class="dot" style="background:#EA4335"></span>膨胀数据库</button>
+            </div>
+
+            <div class="toolbar-subrow">
+              <div class="filter-group">
+                <select id="safetyFilter" class="select-input">
+                  <option value="all">全部安全级别</option>
+                  <option value="safe">安全可清</option>
+                  <option value="review">建议核查</option>
+                  <option value="caution">谨慎/需压缩</option>
+                </select>
+                <select id="cleanupAgentFilter" class="select-input">
+                  <option value="all">全部智能体</option>
+                </select>
+                <input id="cleanupSearch" class="text-input" type="search" placeholder="搜索路径或清理说明..." />
+              </div>
+
+              <div class="action-group">
+                <button id="btnSelectSafe" class="btn btn-outline">一键勾选安全项</button>
+                <button id="btnClearSelect" class="btn btn-text">取消全选</button>
+                <button id="btnDeleteSelected" class="btn btn-danger" disabled>
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                  <span id="btnDeleteText">移至回收站 (0 B)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card table-card">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:38px"><input id="chkSelectAllVisible" type="checkbox" title="全选当前列表可删项" /></th>
+                  <th style="width:96px">类别</th>
+                  <th style="width:96px">级别</th>
+                  <th style="width:136px">智能体</th>
+                  <th class="num" style="width:100px">占用空间</th>
+                  <th>路径与清理建议</th>
+                  <th style="width:84px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="cleanupTableBody"></tbody>
+            </table>
+            <div id="cleanupEmpty" class="empty-inline hidden">当前筛选条件下没有发现可清理项目。</div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: By Agent -->
+        <section id="view-agents" class="view hidden">
+          <div class="section-header">
+            <div>
+              <h2>按智能体查看空间与痕迹</h2>
+              <p class="muted">点击任意智能体卡片，查看其在 C 盘的所有安装目录、缓存、日志与可清理项。</p>
+            </div>
+          </div>
+          <div id="agentCardsGrid" class="agent-grid"></div>
+          <div id="agentDetailPanel" class="card hidden">
+            <div class="card-header">
+              <div>
+                <h3 id="agentDetailTitle">智能体详情</h3>
+                <p id="agentDetailSub" class="muted"></p>
+              </div>
+              <button id="btnCloseAgentDetail" class="btn btn-text">收起</button>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:140px">角色类型</th>
+                  <th class="num" style="width:105px">占用空间</th>
+                  <th class="num" style="width:90px">文件数</th>
+                  <th style="width:140px">最后修改</th>
+                  <th>完整路径</th>
+                  <th style="width:84px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="agentDetailBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- VIEW 4: All Traces -->
+        <section id="view-traces" class="view hidden">
+          <div class="section-header">
+            <div>
+              <h2>C 盘智能体全部痕迹明细</h2>
+              <p class="muted">列出所有已定位到的主程序、数据目录、MSIX 容器、工作区、扩展与临时残留。</p>
+            </div>
+          </div>
+
+          <div class="card toolbar-card">
+            <div class="toolbar-subrow">
+              <div class="filter-group">
+                <select id="traceAgentFilter" class="select-input">
+                  <option value="all">全部智能体</option>
+                </select>
+                <input id="traceSearch" class="text-input" type="search" placeholder="搜索目录路径、角色类型..." />
+              </div>
+              <span id="traceCountSummary" class="muted"></span>
+            </div>
+          </div>
+
+          <div class="card table-card">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:150px">智能体</th>
+                  <th style="width:130px">角色</th>
+                  <th class="num" style="width:110px">占用空间</th>
+                  <th class="num" style="width:90px">文件数</th>
+                  <th style="width:140px">最后修改</th>
+                  <th>完整路径</th>
+                  <th style="width:84px">操作</th>
+                </tr>
+              </thead>
+              <tbody id="tracesTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Safe Cleanup Confirmation Modal -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="#D93025"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+        </div>
+        <div>
+          <h3>确认移至 Windows 回收站？</h3>
+          <p id="modalSummary" class="muted"></p>
+        </div>
+      </div>
+      <div id="modalPathList" class="modal-list"></div>
+      <div class="modal-note">
+        <svg class="icon-sm" viewBox="0 0 24 24" fill="#1E8E3E"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>
+        <span>默认移至系统回收站，若误删可随时还原；清理前建议先退出相关智能体以避免文件占用。</span>
+      </div>
+      <div class="modal-actions">
+        <button id="btnModalCancel" class="btn btn-text">取消</button>
+        <button id="btnModalConfirm" class="btn btn-danger">确认移至回收站</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Snackbar Toast -->
+  <div id="toast" class="toast hidden">
+    <span id="toastText"></span>
+    <button id="toastAction" class="toast-btn hidden"></button>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

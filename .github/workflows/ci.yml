@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Syntax check
+        shell: pwsh
+        run: |
+          node --check src/agents.mjs
+          node --check src/scanner.mjs
+          node --check src/cleaner.mjs
+          node --check src/report.mjs
+          node --check src/server.mjs
+          node --check public/app.js
+
+      - name: Run unit and HTTP tests
+        shell: pwsh
+        run: npm test

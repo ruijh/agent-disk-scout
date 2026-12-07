@@ -1,0 +1,19 @@
+# Build outputs & compiled binaries (publish Setup.exe via GitHub Releases)
+dist/
+AgentDiskScout.exe
+
+# Local runtime profiles & personal scan reports (contain local paths/hostname)
+.app-profile/
+reports/
+
+# Dependencies & logs
+node_modules/
+*.log
+npm-debug.log*
+
+# OS / IDE artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
